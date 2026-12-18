@@ -262,11 +262,13 @@ document.getElementById('start').onclick = async () => {
   // Inside the Android app: read MIDI through Android itself.
   if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
     try {
-      const NativeMidi = cap.registerPlugin('NativeMidi');
+      const NativeMidi = cap.registerPlugin ? cap.registerPlugin('NativeMidi') : (cap.Plugins && cap.Plugins.NativeMidi);
+      if (!NativeMidi) throw new Error('MIDI plugin missing in this build');
+      const listen = (name, cb) => NativeMidi.addListener ? NativeMidi.addListener(name, cb) : cap.addListener('NativeMidi', name, cb);
       if (!nativeReady) {
         nativeReady = true;
-        await NativeMidi.addListener('midi', e => onMidi({ data: [e.status, e.note, e.velocity] }));
-        await NativeMidi.addListener('devices', e => showDevices(e.count));
+        await listen('midi', e => onMidi({ data: [e.status, e.note, e.velocity] }));
+        await listen('devices', e => showDevices(e.count));
       }
       statusEl.textContent = 'Looking for a keyboard...';
       await NativeMidi.start();
