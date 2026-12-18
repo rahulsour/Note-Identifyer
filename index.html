@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Sheet Identifier</title>
 <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -44,7 +44,26 @@
   button.chip.active { background: var(--text); color: #000; border-color: var(--text); }
 
   #names { font-size: 44px; line-height: 1.15; text-align: center; min-height: 52px; color: var(--red); word-spacing: 6px; padding: 6px 0; }
+  #vel { margin: 6px 0 4px; }
+  #velRow { display: flex; align-items: center; gap: 12px; }
+  #velTrack { flex: 1; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+  #velFill { height: 100%; width: 0; background: var(--red); }
+  #velNum { font-size: 22px; min-width: 44px; text-align: right; }
   #nowCanvas { display: block; width: 100%; max-width: 380px; height: auto; margin: 4px auto 0; }
+
+  /* Timing coach */
+  #bpmRow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  #bpmBox { width: 96px; font-family: 'DotGothic16', monospace; font-size: 30px; text-align: center; padding: 6px 8px; border-radius: 16px; border: 1px solid var(--text); background: #000; color: var(--text); }
+  #timing { text-align: center; padding: 14px 8px; border-radius: 22px; border: 1px solid var(--line); margin-bottom: 12px; transition: background 0.15s, border-color 0.15s; }
+  #timing.good { background: #0c2a12; border-color: #2ecc55; }
+  #timing.ok { background: #2a2408; border-color: #e6c229; }
+  #timing.bad { background: #2a0c0a; border-color: var(--red); }
+  #tWord { font-size: 34px; line-height: 1.1; }
+  #tMs { font-size: 15px; color: var(--dim); margin-top: 4px; }
+  #tScore { font-size: 13px; color: var(--dim); text-align: center; margin-bottom: 8px; }
+  #tBar { position: relative; height: 10px; border-radius: 5px; background: var(--line); margin: 6px 4px 14px; }
+  #tMark { position: absolute; top: -4px; width: 4px; height: 18px; border-radius: 2px; background: var(--text); left: 50%; transform: translateX(-50%); }
+  #tCenter { position: absolute; top: -6px; left: 50%; width: 2px; height: 22px; background: #2ecc55; }
 
   .tempo { display: flex; align-items: baseline; gap: 8px; }
   #bpmLabel { font-size: 44px; line-height: 1; }
@@ -58,13 +77,10 @@
   .beat.l2 { border-color: var(--text); }
   .beat.on { background: var(--red); border-color: var(--red); box-shadow: 0 0 8px var(--red); }
 
-  /* AOD mode: full screen, pure black, only the notes being played */
-  #aod { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #000; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center; }
-  #aod.on { display: flex; }
-  #aodStage { display: flex; flex-direction: column; align-items: center; opacity: 0; }
-  #aodCanvas { height: min(80vh, 125vw); width: auto; aspect-ratio: 340 / 430; }
-  #aodNames { font-size: 15px; color: #777; letter-spacing: 3px; margin-top: 8px; min-height: 20px; text-align: center; }
-  #aodHint { position: absolute; bottom: 24px; font-size: 11px; color: #555; letter-spacing: 2px; transition: opacity 1s; }
+  /* AOD mode: the whole screen, pure black, only the notes being played */
+  #aod { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100vw; height: 100vh; background: #000; z-index: 50; display: none; }
+  #aod.on { display: block; }
+  #aodCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
 </style>
 </head>
 <body>
@@ -86,7 +102,28 @@
 <div class="card">
   <div class="label">Now playing</div>
   <div id="names" class="dot">--</div>
+  <div id="velRow">
+    <div class="label" style="margin:0">Velocity</div>
+    <div id="velTrack"><div id="velFill"></div></div>
+    <div id="velNum" class="dot">--</div>
+  </div>
   <canvas id="nowCanvas"></canvas>
+</div>
+
+<div class="card">
+  <div class="label">Timing coach</div>
+  <div id="bpmRow">
+    <input id="bpmBox" type="number" inputmode="numeric" min="30" max="300" value="100">
+    <span class="unit">BPM</span>
+    <button id="coachBtn" class="primary">Coach: press a key to start</button>
+  </div>
+  <div id="timing">
+    <div id="tWord" class="dot">--</div>
+    <div id="tMs">Press Coach, then play your first key.</div>
+  </div>
+  <div id="tBar"><div id="tCenter"></div><div id="tMark"></div></div>
+  <div id="tLen" class="dot" style="text-align:center;font-size:22px;margin-bottom:8px;min-height:28px"></div>
+  <div id="tScore">No notes scored yet</div>
 </div>
 
 <div class="card">
@@ -99,11 +136,7 @@
 </div>
 
 <div id="aod">
-  <div id="aodStage">
-    <canvas id="aodCanvas"></canvas>
-    <div id="aodNames" class="dot"></div>
-  </div>
-  <div id="aodHint">TAP ANYWHERE TO EXIT</div>
+  <canvas id="aodCanvas"></canvas>
 </div>
 
 <script>
@@ -116,8 +149,9 @@ function isSharp(m) { return [1,3,6,8,10].includes(m % 12); }
 
 // ---------- Staff drawing ----------
 // One grand staff (treble and bass joined) that shows the notes being played.
-const W = 340, H = 430, GAP = 14;
-const TREBLE_TOP = 150, BASS_TOP = 234;
+// Everything is drawn in a fixed 340 by 430 space and scaled to fit any canvas.
+const W = 340, H = 500, GAP = 14;
+const TREBLE_TOP = 150, BASS_TOP = 304;
 const TREBLE_TOP_STEP = diatonic(77);   // F5 on the top treble line
 const BASS_TOP_STEP = diatonic(57);     // A3 on the top bass line
 const NOTE_X = 205;
@@ -125,13 +159,11 @@ const CHORD_WINDOW = 70;                // ms: keys pressed this close together 
 const PAL_MAIN = { line: '#5a5a5a', ink: '#f2f2f2', held: '#ff2a1f' };
 const PAL_AOD = { line: '#2e2e2e', ink: '#f2f2f2', held: '#f2f2f2' };
 
-function prep(id) {
-  const c = document.getElementById(id);
-  c.width = W * 2; c.height = H * 2;
-  return c.getContext('2d');
-}
-const nowCtx = prep('nowCanvas');
-const aodCtx = prep('aodCanvas');
+const nowCanvas = document.getElementById('nowCanvas');
+const aodCanvas = document.getElementById('aodCanvas');
+const nowCtx = nowCanvas.getContext('2d');
+const aodCtx = aodCanvas.getContext('2d');
+nowCanvas.width = W * 2; nowCanvas.height = H * 2;
 
 function yFor(midi) {
   const d = diatonic(midi);
@@ -140,9 +172,17 @@ function yFor(midi) {
 }
 function staffTopFor(midi) { return midi >= 60 ? TREBLE_TOP : BASS_TOP; }
 
-function drawGrand(ctx, list, pal) {
-  ctx.setTransform(2, 0, 0, 2, 0, 0);
-  ctx.clearRect(0, 0, W, H);
+// Draw the grand staff. Notes sit at the same place however big the canvas is.
+// The AOD canvas is cropped to the staff area and scaled up to fill the screen.
+function drawGrand(ctx, list, pal, view) {
+  const cw = ctx.canvas.width, ch = ctx.canvas.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  const scale = Math.min(cw / view.w, ch / view.h);
+  const ox = (cw - view.w * scale) / 2 - view.x * scale;
+  const oy = (ch - view.h * scale) / 2 - view.y * scale;
+  ctx.setTransform(scale, 0, 0, scale, ox, oy);
+
   ctx.strokeStyle = pal.line; ctx.lineWidth = 1.5;
   [TREBLE_TOP, BASS_TOP].forEach(top => {
     for (let i = 0; i < 5; i++) {
@@ -199,14 +239,36 @@ function drawPart(ctx, x, part, pal) {
   else { ctx.moveTo(stemX, highY); ctx.lineTo(stemX, lowY + 42); }
   ctx.stroke();
 
-  // Note heads.
+  // Note heads. Harder presses are drawn a little bigger.
   list.forEach(n => {
     const hx = shifted.has(n) ? x + (stemUp ? 2 * HEAD : -2 * HEAD) : x;
+    const grow = 0.85 + 0.3 * ((n.vel || 80) / 127);
     ctx.fillStyle = n.held ? pal.held : pal.ink;
+    ctx.strokeStyle = n.held ? pal.held : pal.ink;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(hx, yFor(n.midi), HEAD, 7, -0.3, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.ellipse(hx, yFor(n.midi), HEAD * grow, 7 * grow, -0.3, 0, Math.PI * 2);
+    const hollow = n.len && n.len.beats >= 2 && !n.held;
+    if (hollow) ctx.stroke(); else ctx.fill();
+    ctx.lineWidth = 1.5;
   });
+
+  // A flag on the stem for eighth and sixteenth notes.
+  const lenNote = list.find(n => n.len && !n.held);
+  if (lenNote && lenNote.len.beats <= 0.5) {
+    ctx.strokeStyle = pal.ink; ctx.lineWidth = 2.5;
+    const flags = lenNote.len.beats === 0.25 ? 2 : 1;
+    const dir = stemUp ? 1 : -1;
+    for (let f = 0; f < flags; f++) {
+      const fy = stemUp ? highY - 42 + f * 9 : lowY + 42 - f * 9;
+      ctx.beginPath();
+      ctx.moveTo(stemX, fy);
+      ctx.lineTo(stemX + 12, fy + dir * 12);
+      ctx.lineTo(stemX + 9, fy + dir * 24);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 1.5;
+  }
 
   // Sharps, stepped out to the left so they do not sit on each other.
   const leftEdge = x - HEAD - (anyShift && !stemUp ? 2 * HEAD : 0);
@@ -225,45 +287,128 @@ function drawPart(ctx, x, part, pal) {
 // ---------- What is being played ----------
 let group = { notes: [], start: 0 };    // the newest note or chord
 let aodOn = false;
+let lastVel = 0;
 const namesEl = document.getElementById('names');
-const aodStage = document.getElementById('aodStage');
-const aodNames = document.getElementById('aodNames');
+const velFill = document.getElementById('velFill');
+const velNum = document.getElementById('velNum');
 
 function namesOf(list) {
   return list.slice().sort((a, b) => a.midi - b.midi).map(n => noteName(n.midi)).join('  ');
 }
 
+const MAIN_VIEW = { x: 0, y: 0, w: W, h: H };
+
+// The AOD screen: staff on the left half, big note name on the right,
+// with a thin velocity bar along the bottom. All of it fills the screen.
+function drawAod(held) {
+  const cv = aodCanvas;
+  const dpr = window.devicePixelRatio || 1;
+  const sw = window.innerWidth, sh = window.innerHeight;
+  if (cv.width !== Math.round(sw * dpr) || cv.height !== Math.round(sh * dpr)) {
+    cv.width = Math.round(sw * dpr); cv.height = Math.round(sh * dpr);
+  }
+  const ctx = aodCtx;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (!held.length) return;
+
+  const land = sw > sh;
+  const staffArea = land ? { w: cv.width * 0.58, h: cv.height } : { w: cv.width, h: cv.height * 0.7 };
+  const view = { x: 20, y: 70, w: 320, h: 370 };
+
+  // Staff, scaled to fill its area.
+  const tmp = document.createElement('canvas');
+  tmp.width = Math.round(staffArea.w); tmp.height = Math.round(staffArea.h);
+  drawGrand(tmp.getContext('2d'), held, PAL_AOD, view);
+  ctx.drawImage(tmp, 0, 0);
+
+  // Note names, large, in the remaining space.
+  const text = namesOf(held);
+  const box = land
+    ? { x: cv.width * 0.58, y: 0, w: cv.width * 0.42, h: cv.height }
+    : { x: 0, y: cv.height * 0.7, w: cv.width, h: cv.height * 0.3 };
+  let size = Math.min(box.h * 0.5, box.w * 0.9);
+  ctx.fillStyle = '#f2f2f2';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = size + 'px DotGothic16, Space Mono, monospace';
+  while (ctx.measureText(text).width > box.w * 0.92 && size > 20) {
+    size -= 4;
+    ctx.font = size + 'px DotGothic16, Space Mono, monospace';
+  }
+  ctx.fillText(text, box.x + box.w / 2, box.y + box.h / 2);
+
+  // Small timing light in the top corner: green, yellow or red, plus the note type.
+  if (coachOn && coachStarted) {
+    const colours = { good: '#2ecc55', ok: '#e6c229', bad: '#ff2a1f' };
+    const r = Math.max(10, cv.height * 0.03);
+    ctx.fillStyle = colours[aodTiming.cls] || '#555';
+    ctx.beginPath(); ctx.arc(cv.width - r * 2, r * 2, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#9a9a9a';
+    ctx.font = Math.round(r * 1.1) + 'px DotGothic16, Space Mono, monospace';
+    ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(aodTiming.word + '  ' + aodTiming.ms, cv.width - r * 4, r * 2 + r * 0.4);
+    if (lastLen) ctx.fillText(lastLen.name, cv.width - r * 4, r * 4);
+  }
+
+  // Velocity bar along the bottom edge.
+  const maxVel = Math.max(...held.map(n => n.vel || 0));
+  ctx.fillStyle = '#2a2a2a';
+  ctx.fillRect(0, cv.height - 10, cv.width, 10);
+  ctx.fillStyle = '#f2f2f2';
+  ctx.fillRect(0, cv.height - 10, cv.width * (maxVel / 127), 10);
+  ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+}
+
 function render() {
   const list = group.notes;
   const held = list.filter(n => n.held);
-  drawGrand(nowCtx, list, PAL_MAIN);
+  drawGrand(nowCtx, list, PAL_MAIN, MAIN_VIEW);
   namesEl.textContent = list.length ? namesOf(list) : '--';
   namesEl.style.color = held.length ? 'var(--red)' : 'var(--text)';
-  if (aodOn) {
-    if (held.length) {
-      drawGrand(aodCtx, held, PAL_AOD);
-      aodNames.textContent = namesOf(held);
-      aodStage.style.transition = 'none';
-      aodStage.style.opacity = '1';
-    } else {
-      aodStage.style.transition = 'opacity 0.35s';
-      aodStage.style.opacity = '0';
-    }
-  }
+  velFill.style.width = (held.length ? lastVel / 127 * 100 : 0) + '%';
+  velNum.textContent = held.length ? lastVel : '--';
+  if (aodOn) drawAod(held);
 }
 
-function noteOn(midi) {
+function noteOn(midi, vel) {
+  coachHit();
   const now = performance.now();
   if (!group.notes.length || now - group.start > CHORD_WINDOW) group = { notes: [], start: now };
   const existing = group.notes.find(n => n.midi === midi);
-  if (existing) existing.held = true;
-  else group.notes.push({ midi, held: true });
+  if (existing) { existing.held = true; existing.vel = vel; existing.t = now; existing.len = null; }
+  else group.notes.push({ midi, held: true, vel, t: now, len: null });
+  lastVel = vel;
   render();
+}
+
+// Note lengths in beats, longest first. The hold time is matched to the closest one.
+const LENGTHS = [
+  { beats: 4, name: 'whole' },
+  { beats: 3, name: 'dotted half' },
+  { beats: 2, name: 'half' },
+  { beats: 1.5, name: 'dotted quarter' },
+  { beats: 1, name: 'quarter' },
+  { beats: 0.5, name: 'eighth' },
+  { beats: 0.25, name: 'sixteenth' }
+];
+let lastLen = null;   // the length of the note you just let go of
+
+function lengthOf(holdSeconds) {
+  const beats = holdSeconds / (60 / coachBpm());
+  let best = LENGTHS[0];
+  LENGTHS.forEach(l => { if (Math.abs(l.beats - beats) < Math.abs(best.beats - beats)) best = l; });
+  return best;
 }
 
 function noteOff(midi) {
   const n = group.notes.find(x => x.midi === midi && x.held);
-  if (n) { n.held = false; render(); }
+  if (n) {
+    n.held = false;
+    n.len = lengthOf((performance.now() - n.t) / 1000);
+    lastLen = n.len;
+    if (coachOn && coachStarted) tLen.textContent = 'Held as a ' + n.len.name + ' note';
+    render();
+  }
 }
 
 // ---------- MIDI ----------
@@ -273,7 +418,7 @@ const ledEl = document.getElementById('led');
 function onMidi(e) {
   const status = e.data[0], note = e.data[1], vel = e.data[2];
   const cmd = status & 0xf0;
-  if (cmd === 0x90 && vel > 0) noteOn(note);
+  if (cmd === 0x90 && vel > 0) noteOn(note, vel);
   else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) noteOff(note);
 }
 
@@ -330,8 +475,7 @@ document.getElementById('start').onclick = async () => {
 
 // ---------- AOD mode ----------
 const aodEl = document.getElementById('aod');
-const aodHint = document.getElementById('aodHint');
-let hintTimer = null, wake = null;
+let wake = null;
 
 async function keepAwake(on) {
   try {
@@ -340,25 +484,37 @@ async function keepAwake(on) {
   } catch (e) { }
 }
 
+// Inside the app, the native side hides the status bar and turns the screen sideways.
+function setImmersive(on) {
+  try {
+    const cap = window.Capacitor;
+    if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.registerPlugin) {
+      cap.registerPlugin('NativeMidi').setImmersive({ on: on });
+    }
+  } catch (e) { }
+}
+
 document.getElementById('aodBtn').onclick = () => {
   aodOn = true;
   aodEl.classList.add('on');
-  aodStage.style.transition = 'none';
-  aodStage.style.opacity = '0';
-  aodHint.style.opacity = '1';
-  clearTimeout(hintTimer);
-  hintTimer = setTimeout(() => { aodHint.style.opacity = '0'; }, 3000);
+  setImmersive(true);
   keepAwake(true);
   if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { });
+  if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { });
   render();
 };
 
 aodEl.onclick = () => {
   aodOn = false;
   aodEl.classList.remove('on');
+  setImmersive(false);
   keepAwake(false);
+  if (screen.orientation && screen.orientation.unlock) { try { screen.orientation.unlock(); } catch (e) { } }
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { });
 };
+
+// Redraw when the phone turns or the window size changes.
+window.addEventListener('resize', () => { if (aodOn) render(); });
 
 // ---------- Metronome ----------
 let ac = null;
@@ -455,7 +611,148 @@ metroBtn.onclick = () => {
   }
 };
 
-bpmInput.oninput = () => { bpmLabel.textContent = bpmInput.value; };
+bpmInput.oninput = () => { bpmLabel.textContent = bpmInput.value; bpmBox.value = bpmInput.value; };
+
+// ---------- Timing coach ----------
+// Press Coach, type a BPM, then play. Your first key starts the click and counts as beat one.
+// After that every key is compared with the nearest beat.
+const bpmBox = document.getElementById('bpmBox');
+const coachBtn = document.getElementById('coachBtn');
+const timingEl = document.getElementById('timing');
+const tWord = document.getElementById('tWord');
+const tMs = document.getElementById('tMs');
+const tScore = document.getElementById('tScore');
+const tMark = document.getElementById('tMark');
+const tLen = document.getElementById('tLen');
+
+let coachOn = false;       // waiting for or running a session
+let coachStarted = false;  // the first key has been played
+let coachT0 = 0;           // time of the first key, in audio clock seconds
+let coachTimer = null, coachBeat = 0, coachNext = 0;
+let scored = 0, goodCount = 0, offSum = 0;
+let coachLastTime = null;
+const GOOD_MS = 50, OK_MS = 110;   // green within 50 ms, yellow within 110 ms
+
+function coachBpm() {
+  let v = Number(bpmBox.value);
+  if (!(v >= 30)) v = 30;
+  if (v > 300) v = 300;
+  return v;
+}
+
+bpmBox.onchange = () => {
+  bpmBox.value = coachBpm();
+  bpmInput.value = Math.min(220, Math.max(40, coachBpm()));
+  bpmLabel.textContent = bpmBox.value;
+};
+
+const aodTiming = { cls: '', word: '', ms: '' };
+
+function showTiming(cls, word, ms) {
+  aodTiming.cls = cls;
+  aodTiming.word = word;
+  aodTiming.ms = ms.split(' | ')[0];
+  if (aodOn) render();
+  timingEl.className = cls;
+  tWord.textContent = word;
+  tMs.textContent = ms;
+}
+
+function coachSchedule() {
+  // The click runs from the first key onwards.
+  const period = 60 / coachBpm();
+  while (coachNext < ac.currentTime + 0.15) {
+    const i = coachBeat % sig.beats;
+    click(coachNext, levelOf(i));
+    flash(i, (coachNext - ac.currentTime) * 1000);
+    coachNext += period;
+    coachBeat++;
+  }
+}
+
+coachBtn.onclick = () => {
+  audioCtx();
+  if (coachOn) {
+    // Stop.
+    coachOn = false; coachStarted = false;
+    clearInterval(coachTimer);
+    coachBtn.textContent = 'Coach: press a key to start';
+    coachBtn.classList.add('primary'); coachBtn.classList.remove('active');
+    showTiming('', '--', 'Stopped.');
+    return;
+  }
+  // Arm: the next key you play starts everything.
+  if (metroOn) metroBtn.click();   // the coach uses its own click
+  bpmBox.onchange();
+  coachOn = true; coachStarted = false;
+  scored = 0; goodCount = 0; offSum = 0; coachLastTime = null;
+  tScore.textContent = 'No notes scored yet';
+  coachBtn.textContent = 'Coach on: tap to stop';
+  coachBtn.classList.remove('primary'); coachBtn.classList.add('active');
+  showTiming('', 'READY', 'Play your first key. It starts the click.');
+};
+
+// Called for every key you press.
+function coachHit() {
+  if (!coachOn) return;
+  const nowS = audioCtx().currentTime;
+
+  if (!coachStarted) {
+    // First key: this is beat one, the click starts from here.
+    coachStarted = true;
+    coachLastTime = nowS;
+    coachT0 = nowS;
+    coachBeat = 1;
+    coachNext = nowS + 60 / coachBpm();
+    click(nowS, levelOf(0));
+    flash(0, 0);
+    coachTimer = setInterval(coachSchedule, 25);
+    showTiming('good', 'GO', 'Beat one. Keep going with the click.');
+    return;
+  }
+
+  // Find the nearest beat. Beats sit at coachT0 plus whole periods.
+  const period = 60 / coachBpm();
+  const slot = period / 4;   // four slots per beat: sixteenth notes
+  const k = Math.round((nowS - coachT0) / slot);
+  const slotTime = coachT0 + k * slot;
+  const diffMs = (nowS - slotTime) * 1000;   // plus = late, minus = early
+  const abs = Math.abs(diffMs);
+  const slotMs = slot * 1000;
+  const goodMs = Math.min(GOOD_MS, slotMs * 0.2);
+  const okMs = Math.min(OK_MS, slotMs * 0.4);
+  const barSlots = sig.beats * 4;
+  const posInBar = ((k % barSlots) + barSlots) % barSlots;
+  const beatNo = Math.floor(posInBar / 4) + 1;
+  const part = posInBar % 4;
+  const where = part === 0 ? 'beat ' + beatNo : part === 2 ? 'the and of ' + beatNo : part === 1 ? 'the e of ' + beatNo : 'the a of ' + beatNo;
+  const kind = part === 0 ? 'On the beat' : part === 2 ? 'Eighth note spot' : 'Sixteenth note spot';
+  let lenText = '';
+  if (coachLastTime !== null) {
+    const beats = (nowS - coachLastTime) / period;
+    const names = [[4, 'whole'], [3, 'dotted half'], [2, 'half'], [1.5, 'dotted quarter'], [1, 'quarter'], [0.5, 'eighth'], [0.25, 'sixteenth']];
+    let best = names[0];
+    names.forEach(n => { if (Math.abs(n[0] - beats) < Math.abs(best[0] - beats)) best = n; });
+    lenText = ' | gap since last: ' + best[1];
+  }
+  coachLastTime = nowS;
+
+  let cls, word;
+  if (abs <= goodMs) { cls = 'good'; word = 'ON TIME'; }
+  else if (abs <= okMs) { cls = 'ok'; word = diffMs < 0 ? 'A BIT EARLY' : 'A BIT LATE'; }
+  else { cls = 'bad'; word = diffMs < 0 ? 'EARLY' : 'LATE'; }
+
+  scored++;
+  if (abs <= goodMs) goodCount++;
+  offSum += abs;
+  const sign = diffMs < 0 ? '-' : '+';
+  showTiming(cls, word, sign + Math.round(abs) + ' ms | ' + kind + ': ' + where + lenText);
+  tScore.textContent = goodCount + ' of ' + scored + ' on time, average off by ' + Math.round(offSum / scored) + ' ms';
+
+  // The marker slides left for early and right for late, full scale is 150 ms.
+  const pos = 50 + Math.max(-1, Math.min(1, diffMs / 150)) * 50;
+  tMark.style.left = pos + '%';
+}
 
 buildDots();
 render();
