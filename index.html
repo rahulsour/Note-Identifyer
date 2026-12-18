@@ -40,16 +40,31 @@
   button.primary { background: var(--text); color: #000; }
   button.active { background: var(--red); border-color: var(--red); color: #fff; }
   button:active { transform: scale(0.97); }
-  #now { font-size: 64px; line-height: 1; min-height: 64px; color: var(--red); text-align: center; padding: 10px 0; }
-  .tempo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  button.chip { padding: 8px 14px; font-size: 13px; }
+  button.chip.active { background: var(--text); color: #000; border-color: var(--text); }
+
+  #names { font-size: 44px; line-height: 1.15; text-align: center; min-height: 52px; color: var(--red); word-spacing: 6px; padding: 6px 0; }
+  #nowCanvas { display: block; width: 100%; max-width: 380px; height: auto; margin: 4px auto 0; }
+
+  .tempo { display: flex; align-items: baseline; gap: 8px; }
   #bpmLabel { font-size: 44px; line-height: 1; }
   .unit { font-size: 11px; color: var(--dim); letter-spacing: 2px; }
   input[type=range] { -webkit-appearance: none; width: 100%; height: 2px; background: var(--line); outline: none; margin: 18px 0; }
   input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--text); border: 0; }
-  #beats { display: flex; gap: 10px; }
+  #sigs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  #beats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; min-height: 14px; }
   .beat { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--dim); }
+  .beat.l1 { border-color: #aaa; }
+  .beat.l2 { border-color: var(--text); }
   .beat.on { background: var(--red); border-color: var(--red); box-shadow: 0 0 8px var(--red); }
-  canvas { width: 100%; display: block; border-radius: 18px; background: #000; }
+
+  /* AOD mode: full screen, pure black, only the notes being played */
+  #aod { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #000; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center; }
+  #aod.on { display: flex; }
+  #aodStage { display: flex; flex-direction: column; align-items: center; opacity: 0; }
+  #aodCanvas { height: min(80vh, 125vw); width: auto; aspect-ratio: 340 / 430; }
+  #aodNames { font-size: 15px; color: #777; letter-spacing: 3px; margin-top: 8px; min-height: 20px; text-align: center; }
+  #aodHint { position: absolute; bottom: 24px; font-size: 11px; color: #555; letter-spacing: 2px; transition: opacity 1s; }
 </style>
 </head>
 <body>
@@ -64,28 +79,31 @@
   <div id="status">Tap start, then play your keyboard.</div>
   <div class="row" style="margin-top:12px">
     <button id="start" class="primary">Start</button>
-    <button id="clear">Clear</button>
+    <button id="aodBtn">AOD mode</button>
   </div>
 </div>
 
 <div class="card">
   <div class="label">Now playing</div>
-  <div id="now" class="dot">--</div>
-</div>
-
-<div class="card">
-  <div class="label">Sheet</div>
-  <canvas id="staff" width="1400" height="520"></canvas>
+  <div id="names" class="dot">--</div>
+  <canvas id="nowCanvas"></canvas>
 </div>
 
 <div class="card">
   <div class="label">Metronome</div>
-  <div class="tempo">
-    <div><span id="bpmLabel" class="dot">100</span> <span class="unit">BPM</span></div>
-    <div id="beats"></div>
-  </div>
+  <div id="sigs"></div>
+  <div class="tempo"><span id="bpmLabel" class="dot">100</span><span class="unit">BPM</span></div>
+  <div id="beats"></div>
   <input type="range" id="bpm" min="40" max="220" value="100">
   <button id="metro">Metronome off</button>
+</div>
+
+<div id="aod">
+  <div id="aodStage">
+    <canvas id="aodCanvas"></canvas>
+    <div id="aodNames" class="dot"></div>
+  </div>
+  <div id="aodHint">TAP ANYWHERE TO EXIT</div>
 </div>
 
 <script>
@@ -96,24 +114,24 @@ const STEP_OF = [0,0,1,1,2,3,3,4,4,5,5,6];
 function diatonic(m) { return Math.floor(m / 12) * 7 + STEP_OF[m % 12]; }
 function isSharp(m) { return [1,3,6,8,10].includes(m % 12); }
 
-// ---------- Drawing ----------
-const canvas = document.getElementById('staff');
-const ctx = canvas.getContext('2d');
-const GAP = 14;
-const TREBLE_TOP = 90;
-const BASS_TOP = 290;
-const TREBLE_TOP_STEP = diatonic(77);
-const BASS_TOP_STEP = diatonic(57);
-const INK = '#f2f2f2';
-const DIM = '#5a5a5a';
-const RED = '#ff2a1f';
-const COLUMN = 60;          // space between columns
-const CHORD_WINDOW = 70;    // ms: keys pressed this close together form a chord
+// ---------- Staff drawing ----------
+// One grand staff (treble and bass joined) that shows the notes being played.
+const W = 340, H = 430, GAP = 14;
+const TREBLE_TOP = 150, BASS_TOP = 234;
+const TREBLE_TOP_STEP = diatonic(77);   // F5 on the top treble line
+const BASS_TOP_STEP = diatonic(57);     // A3 on the top bass line
+const NOTE_X = 205;
+const CHORD_WINDOW = 70;                // ms: keys pressed this close together form a chord
+const PAL_MAIN = { line: '#5a5a5a', ink: '#f2f2f2', held: '#ff2a1f' };
+const PAL_AOD = { line: '#2e2e2e', ink: '#f2f2f2', held: '#f2f2f2' };
 
-let notes = [];
-let nextX = 130;
-let currentX = 130;
-let chordStart = 0;
+function prep(id) {
+  const c = document.getElementById(id);
+  c.width = W * 2; c.height = H * 2;
+  return c.getContext('2d');
+}
+const nowCtx = prep('nowCanvas');
+const aodCtx = prep('aodCanvas');
 
 function yFor(midi) {
   const d = diatonic(midi);
@@ -122,74 +140,69 @@ function yFor(midi) {
 }
 function staffTopFor(midi) { return midi >= 60 ? TREBLE_TOP : BASS_TOP; }
 
-function drawStaff() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = DIM;
-  ctx.lineWidth = 1.5;
+function drawGrand(ctx, list, pal) {
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = pal.line; ctx.lineWidth = 1.5;
   [TREBLE_TOP, BASS_TOP].forEach(top => {
     for (let i = 0; i < 5; i++) {
       const y = top + i * GAP;
-      ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(canvas.width - 20, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(16, y); ctx.lineTo(W - 16, y); ctx.stroke();
     }
   });
-  ctx.fillStyle = INK;
+  ctx.beginPath(); ctx.moveTo(16, TREBLE_TOP); ctx.lineTo(16, BASS_TOP + 4 * GAP); ctx.stroke();
+  ctx.fillStyle = pal.ink;
   ctx.font = '64px serif';
-  ctx.fillText('\u{1D11E}', 28, TREBLE_TOP + 4 * GAP + 6);
-  ctx.fillText('\u{1D122}', 28, BASS_TOP + 3 * GAP + 4);
-
-  const cols = {};
-  notes.forEach(n => { (cols[n.x] = cols[n.x] || []).push(n); });
-  Object.keys(cols).forEach(x => {
-    const group = cols[x];
-    const high = group.filter(n => n.midi >= 60);
-    const low = group.filter(n => n.midi < 60);
-    if (high.length) drawPart(Number(x), high);
-    if (low.length) drawPart(Number(x), low);
-  });
+  ctx.fillText('\u{1D11E}', 24, TREBLE_TOP + 4 * GAP + 6);
+  ctx.fillText('\u{1D122}', 24, BASS_TOP + 3 * GAP + 4);
+  const high = list.filter(n => n.midi >= 60);
+  const low = list.filter(n => n.midi < 60);
+  if (high.length) drawPart(ctx, NOTE_X, high, pal);
+  if (low.length) drawPart(ctx, NOTE_X, low, pal);
 }
 
-// Draw one chord (or single note) on one staff.
-function drawPart(x, part) {
-  part.sort((a, b) => a.midi - b.midi);
-  const top = staffTopFor(part[0].midi);
+// Draw one chord (or a single note) on one staff.
+function drawPart(ctx, x, part, pal) {
+  const list = part.slice().sort((a, b) => a.midi - b.midi);
+  const top = staffTopFor(list[0].midi);
   const bottom = top + 4 * GAP;
   const mid = top + 2 * GAP;
   const HEAD = 9;
 
-  const ys = part.map(n => yFor(n.midi));
+  const ys = list.map(n => yFor(n.midi));
   const lowY = Math.max(...ys);
   const highY = Math.min(...ys);
   const stemUp = (lowY + highY) / 2 > mid;
 
   // Notes a step apart would overlap, so every other one moves sideways.
-  part.forEach(n => { n.shift = false; });
-  const order = stemUp ? part : part.slice().reverse();
+  const shifted = new Set();
+  const order = stemUp ? list : list.slice().reverse();
   let prev = null;
   order.forEach(n => {
-    if (prev && Math.abs(diatonic(n.midi) - diatonic(prev.midi)) <= 1 && !prev.shift) n.shift = true;
+    if (prev && Math.abs(diatonic(n.midi) - diatonic(prev.midi)) <= 1 && !shifted.has(prev)) shifted.add(n);
     prev = n;
   });
-  const anyShift = part.some(n => n.shift);
+  const anyShift = shifted.size > 0;
 
   // Ledger lines.
   const half = anyShift ? 26 : 15;
-  ctx.strokeStyle = INK; ctx.lineWidth = 1.5;
+  ctx.strokeStyle = pal.ink; ctx.lineWidth = 1.5;
   const ledger = y => { ctx.beginPath(); ctx.moveTo(x - half, y); ctx.lineTo(x + half, y); ctx.stroke(); };
   for (let ly = top - GAP; ly >= highY - 1; ly -= GAP) ledger(ly);
   for (let ly = bottom + GAP; ly <= lowY + 1; ly += GAP) ledger(ly);
 
   // One shared stem.
   const stemX = stemUp ? x + HEAD : x - HEAD;
-  ctx.strokeStyle = part.some(n => n.held) ? RED : INK;
+  ctx.strokeStyle = list.some(n => n.held) ? pal.held : pal.ink;
   ctx.beginPath();
   if (stemUp) { ctx.moveTo(stemX, lowY); ctx.lineTo(stemX, highY - 42); }
   else { ctx.moveTo(stemX, highY); ctx.lineTo(stemX, lowY + 42); }
   ctx.stroke();
 
   // Note heads.
-  part.forEach(n => {
-    const hx = n.shift ? x + (stemUp ? 2 * HEAD : -2 * HEAD) : x;
-    ctx.fillStyle = n.held ? RED : INK;
+  list.forEach(n => {
+    const hx = shifted.has(n) ? x + (stemUp ? 2 * HEAD : -2 * HEAD) : x;
+    ctx.fillStyle = n.held ? pal.held : pal.ink;
     ctx.beginPath();
     ctx.ellipse(hx, yFor(n.midi), HEAD, 7, -0.3, 0, Math.PI * 2);
     ctx.fill();
@@ -198,52 +211,70 @@ function drawPart(x, part) {
   // Sharps, stepped out to the left so they do not sit on each other.
   const leftEdge = x - HEAD - (anyShift && !stemUp ? 2 * HEAD : 0);
   let lastY = null, slot = 0;
-  part.slice().reverse().forEach(n => {
+  list.slice().reverse().forEach(n => {
     if (!isSharp(n.midi)) return;
     const y = yFor(n.midi);
     slot = (lastY !== null && Math.abs(y - lastY) < 24) ? slot + 1 : 0;
     lastY = y;
-    ctx.fillStyle = n.held ? RED : INK;
+    ctx.fillStyle = n.held ? pal.held : pal.ink;
     ctx.font = '26px serif';
     ctx.fillText('\u266F', leftEdge - 16 - slot * 14, y + 9);
   });
 }
 
-function addNote(midi) {
-  const now = performance.now();
-  const sameChord = notes.length > 0 && (now - chordStart) <= CHORD_WINDOW;
-  if (!sameChord) {
-    if (nextX > canvas.width - 60) { notes = []; nextX = 130; }
-    currentX = nextX;
-    nextX += COLUMN;
-    chordStart = now;
-  }
-  if (notes.some(n => n.x === currentX && n.midi === midi && n.held)) return;
-  notes.push({ midi, x: currentX, held: true, shift: false });
-  drawStaff();
+// ---------- What is being played ----------
+let group = { notes: [], start: 0 };    // the newest note or chord
+let aodOn = false;
+const namesEl = document.getElementById('names');
+const aodStage = document.getElementById('aodStage');
+const aodNames = document.getElementById('aodNames');
+
+function namesOf(list) {
+  return list.slice().sort((a, b) => a.midi - b.midi).map(n => noteName(n.midi)).join('  ');
 }
 
-function releaseNote(midi) {
-  for (let i = notes.length - 1; i >= 0; i--) {
-    if (notes[i].midi === midi && notes[i].held) { notes[i].held = false; break; }
+function render() {
+  const list = group.notes;
+  const held = list.filter(n => n.held);
+  drawGrand(nowCtx, list, PAL_MAIN);
+  namesEl.textContent = list.length ? namesOf(list) : '--';
+  namesEl.style.color = held.length ? 'var(--red)' : 'var(--text)';
+  if (aodOn) {
+    if (held.length) {
+      drawGrand(aodCtx, held, PAL_AOD);
+      aodNames.textContent = namesOf(held);
+      aodStage.style.transition = 'none';
+      aodStage.style.opacity = '1';
+    } else {
+      aodStage.style.transition = 'opacity 0.35s';
+      aodStage.style.opacity = '0';
+    }
   }
-  drawStaff();
+}
+
+function noteOn(midi) {
+  const now = performance.now();
+  if (!group.notes.length || now - group.start > CHORD_WINDOW) group = { notes: [], start: now };
+  const existing = group.notes.find(n => n.midi === midi);
+  if (existing) existing.held = true;
+  else group.notes.push({ midi, held: true });
+  render();
+}
+
+function noteOff(midi) {
+  const n = group.notes.find(x => x.midi === midi && x.held);
+  if (n) { n.held = false; render(); }
 }
 
 // ---------- MIDI ----------
 const statusEl = document.getElementById('status');
-const nowEl = document.getElementById('now');
 const ledEl = document.getElementById('led');
 
 function onMidi(e) {
   const status = e.data[0], note = e.data[1], vel = e.data[2];
   const cmd = status & 0xf0;
-  if (cmd === 0x90 && vel > 0) {
-    nowEl.textContent = noteName(note);
-    addNote(note);
-  } else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) {
-    releaseNote(note);
-  }
+  if (cmd === 0x90 && vel > 0) noteOn(note);
+  else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) noteOff(note);
 }
 
 function showDevices(count) {
@@ -297,8 +328,36 @@ document.getElementById('start').onclick = async () => {
   }
 };
 
-document.getElementById('clear').onclick = () => {
-  notes = []; nextX = 130; nowEl.textContent = '--'; drawStaff();
+// ---------- AOD mode ----------
+const aodEl = document.getElementById('aod');
+const aodHint = document.getElementById('aodHint');
+let hintTimer = null, wake = null;
+
+async function keepAwake(on) {
+  try {
+    if (on) { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); }
+    else if (wake) { await wake.release(); wake = null; }
+  } catch (e) { }
+}
+
+document.getElementById('aodBtn').onclick = () => {
+  aodOn = true;
+  aodEl.classList.add('on');
+  aodStage.style.transition = 'none';
+  aodStage.style.opacity = '0';
+  aodHint.style.opacity = '1';
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => { aodHint.style.opacity = '0'; }, 3000);
+  keepAwake(true);
+  if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { });
+  render();
+};
+
+aodEl.onclick = () => {
+  aodOn = false;
+  aodEl.classList.remove('on');
+  keepAwake(false);
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => { });
 };
 
 // ---------- Metronome ----------
@@ -309,22 +368,57 @@ function audioCtx() {
   return ac;
 }
 
+// BPM counts clicks per minute. Level 2 = strong beat, 1 = medium, 0 = normal.
+const SIGS = [
+  { label: '2/4', beats: 2, sub: [] },
+  { label: '3/4', beats: 3, sub: [] },
+  { label: '4/4', beats: 4, sub: [] },
+  { label: '5/4', beats: 5, sub: [3] },
+  { label: '6/8', beats: 6, sub: [3] },
+  { label: '7/8', beats: 7, sub: [2, 4] },
+  { label: '9/8', beats: 9, sub: [3, 6] },
+  { label: '12/8', beats: 12, sub: [3, 6, 9] }
+];
+let sig = SIGS[2];
+function levelOf(i) { return i === 0 ? 2 : (sig.sub.includes(i) ? 1 : 0); }
+
 const metroBtn = document.getElementById('metro');
 const bpmInput = document.getElementById('bpm');
 const bpmLabel = document.getElementById('bpmLabel');
 const beatsEl = document.getElementById('beats');
-const BEATS_PER_BAR = 4;
-for (let i = 0; i < BEATS_PER_BAR; i++) {
-  const s = document.createElement('span'); s.className = 'beat'; beatsEl.appendChild(s);
-}
+const sigsEl = document.getElementById('sigs');
 
 let metroOn = false, beatIndex = 0, nextBeatTime = 0, timerId = null;
 
-function click(time, accent) {
+function buildDots() {
+  beatsEl.innerHTML = '';
+  for (let i = 0; i < sig.beats; i++) {
+    const s = document.createElement('span');
+    s.className = 'beat l' + levelOf(i);
+    beatsEl.appendChild(s);
+  }
+}
+
+SIGS.forEach(s => {
+  const b = document.createElement('button');
+  b.className = 'chip' + (s === sig ? ' active' : '');
+  b.textContent = s.label;
+  b.onclick = () => {
+    sig = s;
+    [...sigsEl.children].forEach(c => c.classList.toggle('active', c === b));
+    buildDots();
+    beatIndex = 0;
+    if (metroOn) nextBeatTime = ac.currentTime + 0.05;
+  };
+  sigsEl.appendChild(b);
+});
+
+function click(time, level) {
   const o = ac.createOscillator();
   const g = ac.createGain();
-  o.frequency.value = accent ? 1600 : 1000;
-  g.gain.setValueAtTime(0.5, time);
+  o.frequency.value = [1000, 1250, 1700][level];
+  const vol = [0.35, 0.5, 0.75][level];
+  g.gain.setValueAtTime(vol, time);
   g.gain.exponentialRampToValueAtTime(0.001, time + 0.06);
   o.connect(g); g.connect(ac.destination);
   o.start(time); o.stop(time + 0.08);
@@ -338,8 +432,8 @@ function flash(i, delayMs) {
 
 function scheduler() {
   while (nextBeatTime < ac.currentTime + 0.15) {
-    const i = beatIndex % BEATS_PER_BAR;
-    click(nextBeatTime, i === 0);
+    const i = beatIndex % sig.beats;
+    click(nextBeatTime, levelOf(i));
     flash(i, (nextBeatTime - ac.currentTime) * 1000);
     nextBeatTime += 60 / Number(bpmInput.value);
     beatIndex++;
@@ -363,7 +457,8 @@ metroBtn.onclick = () => {
 
 bpmInput.oninput = () => { bpmLabel.textContent = bpmInput.value; };
 
-drawStaff();
+buildDots();
+render();
 </script>
 </body>
 </html>
