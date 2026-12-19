@@ -78,9 +78,9 @@
   .beat.on { background: var(--red); border-color: var(--red); box-shadow: 0 0 8px var(--red); }
 
   /* AOD mode: the whole screen, pure black, only the notes being played */
-  #aod { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100vw; height: 100vh; background: #000; z-index: 50; display: none; }
+  #aod { position: fixed; inset: 0; width: 100%; height: 100%; background: #000; z-index: 50; display: none; overflow: hidden; }
   #aod.on { display: block; }
-  #aodCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+  #aodCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 </style>
 </head>
 <body>
@@ -174,7 +174,7 @@ function staffTopFor(midi) { return midi >= 60 ? TREBLE_TOP : BASS_TOP; }
 
 // Draw the grand staff. Notes sit at the same place however big the canvas is.
 // The AOD canvas is cropped to the staff area and scaled up to fill the screen.
-function drawGrand(ctx, list, pal, view) {
+function drawGrand(ctx, list, pal, view, joinStaves = true) {
   const cw = ctx.canvas.width, ch = ctx.canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cw, ch);
@@ -190,7 +190,9 @@ function drawGrand(ctx, list, pal, view) {
       ctx.beginPath(); ctx.moveTo(16, y); ctx.lineTo(W - 16, y); ctx.stroke();
     }
   });
-  ctx.beginPath(); ctx.moveTo(16, TREBLE_TOP); ctx.lineTo(16, BASS_TOP + 4 * GAP); ctx.stroke();
+  if (joinStaves) {
+    ctx.beginPath(); ctx.moveTo(16, TREBLE_TOP); ctx.lineTo(16, BASS_TOP + 4 * GAP); ctx.stroke();
+  }
   ctx.fillStyle = pal.ink;
   ctx.font = '64px serif';
   ctx.fillText('\u{1D11E}', 24, TREBLE_TOP + 4 * GAP + 6);
@@ -319,7 +321,7 @@ function drawAod(held) {
   // Staff, scaled to fill its area.
   const tmp = document.createElement('canvas');
   tmp.width = Math.round(staffArea.w); tmp.height = Math.round(staffArea.h);
-  drawGrand(tmp.getContext('2d'), held, PAL_AOD, view);
+  drawGrand(tmp.getContext('2d'), held, PAL_AOD, view, false);
   ctx.drawImage(tmp, 0, 0);
 
   // Note names, large, in the remaining space.
@@ -500,7 +502,6 @@ document.getElementById('aodBtn').onclick = () => {
   setImmersive(true);
   keepAwake(true);
   if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => { });
-  if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => { });
   render();
 };
 
