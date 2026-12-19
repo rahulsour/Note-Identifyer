@@ -433,6 +433,14 @@ function showDevices(count) {
 
 let nativeReady = false;
 
+function getNativeMidiPlugin() {
+  const cap = window.Capacitor;
+  if (!cap || !cap.isNativePlatform || !cap.isNativePlatform()) return null;
+  return cap.registerPlugin
+    ? cap.registerPlugin('NativeMidi')
+    : (cap.Plugins && cap.Plugins.NativeMidi);
+}
+
 document.getElementById('start').onclick = async () => {
   audioCtx();
   const cap = window.Capacitor;
@@ -440,7 +448,7 @@ document.getElementById('start').onclick = async () => {
   // Inside the Android app: read MIDI through Android itself.
   if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
     try {
-      const NativeMidi = cap.registerPlugin ? cap.registerPlugin('NativeMidi') : (cap.Plugins && cap.Plugins.NativeMidi);
+      const NativeMidi = getNativeMidiPlugin();
       if (!NativeMidi) throw new Error('MIDI plugin missing in this build');
       const listen = (name, cb) => NativeMidi.addListener ? NativeMidi.addListener(name, cb) : cap.addListener('NativeMidi', name, cb);
       if (!nativeReady) {
@@ -486,14 +494,13 @@ async function keepAwake(on) {
   } catch (e) { }
 }
 
-// Inside the app, the native side hides the status bar and turns the screen sideways.
+// Inside the app, the native side hides the system bars while AOD is active.
 function setImmersive(on) {
-  try {
-    const cap = window.Capacitor;
-    if (cap && cap.isNativePlatform && cap.isNativePlatform() && cap.registerPlugin) {
-      cap.registerPlugin('NativeMidi').setImmersive({ on: on });
-    }
-  } catch (e) { }
+  const NativeMidi = getNativeMidiPlugin();
+  if (!NativeMidi || typeof NativeMidi.setImmersive !== 'function') return;
+  NativeMidi.setImmersive({ on: on }).catch(err => {
+    statusEl.textContent = 'AOD display error: ' + (err && err.message ? err.message : err);
+  });
 }
 
 document.getElementById('aodBtn').onclick = () => {
